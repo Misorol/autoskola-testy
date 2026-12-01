@@ -1,5 +1,5 @@
 /* =====================================================================
-   app.js – logika stránky Autoškola (čisté JS, bez frameworkov)
+   app.js – logika stránky KKV testy (čisté JS, bez frameworkov)
    Sekcie: 1 pomôcky · 2 dáta a stav · 3 výber otázok · 4 úvodná obrazovka
            5 test · 6 výsledky · 7 štatistiky · 8 prehľad otázok · 9 router a udalosti
    ===================================================================== */
@@ -36,20 +36,19 @@
         });
     }
     const ask = (title, body, acts) => modal('', `<h2>${esc(title)}</h2><p class="dlg-body">${esc(body)}</p><div class="dlg-actions">${acts.map(a => `<button type="button" class="btn ${a.c}" data-v="${a.v}">${esc(a.l)}</button>`).join('')}</div>`);
-    function confetti() {
-        const c = document.createElement('div'), cols = ['#FFB400', '#0F7A3B', '#BE2A2A', '#3B82F6', '#EEF1F6'];
-        c.className = 'confetti'; c.setAttribute('aria-hidden', 'true');
-        c.innerHTML = Array.from({ length: 40 }, () => `<i style="left:${Math.random() * 100}%;background:${cols[Math.random() * cols.length | 0]};--d:${1.8 + Math.random() * 1.6}s;--delay:${Math.random() * .5}s;--x:${(Math.random() - .5) * 160}px;--r:${Math.random() * 720}deg"></i>`).join('');
-        document.body.append(c); setTimeout(() => c.remove(), 4500);
-    }
-
     /* ---------- 2. DÁTA A STAV ---------- */
     // Otázky: premenná OTAZKY z data.js (alebo súbor nahraný priamo v stránke)
     const Q = Array.isArray(window.OTAZKY) ? window.OTAZKY : load('data', []);
-    // Otázky, ku ktorým zatiaľ chýba obrázok. Stačí dať súbor images/<ID>.png a zobrazí sa (pozri README).
-    const MISSING = new Set(['B-115']);
+    // Po doplnení súboru nastav jeho relatívnu cestu v tejto mape.
+    const MISSING = new Map([['B-115', null]]);
     const byId = {}; Q.forEach(q => { byId[q.id] = q; });
     const GROUPS = [...new Set(Q.map(q => q.skupina))].sort();
+    const GROUP_NAMES = {
+        A: 'Vozidlo a jazda',
+        B: 'Predpisy a organizácia dopravy',
+        C: 'Preprava a ekonomika',
+        D: 'Bezpečnosť, nehody a doklady'
+    };
 
     const DEF = { groups: GROUPS.slice(), count: 20, each: false, order: 'random', shuffleOpts: false, source: 'all', mode: 'practice', timer: false, minutes: 30, pass: 90 };
     let S = Object.assign({}, DEF, load('settings', {}));          // posledné nastavenia testu
@@ -73,10 +72,17 @@
         })[S.source]);
     }
     const take = (arr, n, rnd) => (rnd ? shuffle(arr) : arr).slice(0, n);
+    function interleave(lists) {
+        const out = [], max = Math.max(0, ...lists.map(l => l.length));
+        for (let i = 0; i < max; i++) lists.forEach(l => { if (i < l.length) out.push(l[i]); });
+        return out;
+    }
     // „Z každej skupiny“ alebo spolu; S.count môže byť číslo alebo 'all'
     function pick(rnd) {
         const p = pool(), n = S.count === 'all' ? Infinity : S.count;
-        return S.each ? S.groups.flatMap(g => take(p.filter(q => q.skupina === g), n, rnd)) : take(p, n, rnd);
+        const byG = S.groups.map(g => p.filter(q => q.skupina === g).sort((a, b) => a.cislo - b.cislo));
+        if (S.each) return rnd ? shuffle(byG.flatMap(l => take(l, n, true))) : interleave(byG.map(l => l.slice(0, n)));
+        return rnd ? take(p, n, true) : interleave(byG).slice(0, n);
     }
 
     /* ---------- 4. ÚVODNÁ OBRAZOVKA ---------- */
@@ -90,12 +96,12 @@
         const src = [['all', 'Všetky', Q.length], ['new', 'Ešte neodpovedané', nNew], ['wrong', 'Naposledy zle', nWrong], ['star', 'S hviezdičkou', stars.size]];
         const resume = T ? `<section class="card resume"><div class="resume-row"><div><h2>Rozpracovaný test</h2><p class="muted">Otázka ${T.i + 1} z ${T.ids.length} · ${modeName(T.mode)}</p></div><div class="resume-actions"><button type="button" class="btn btn-primary" data-act="resume">${ico('play')}Pokračovať</button><button type="button" class="btn btn-ghost" data-act="discard">Zahodiť</button></div></div></section>` : '';
         return `<section class="view view-enter">
-  <header class="page-head"><h1>Priprav sa na test</h1><p class="lead">Vyber skupiny, počet otázok a režim. Postup sa ti ukladá v tomto prehliadači.</p></header>
+  <header class="page-head"><h1>Nový test</h1><p class="lead">Vyber skupiny, počet otázok a režim. Postup sa ukladá v tomto prehliadači.</p></header>
   ${resume}
   <div class="home-grid">
     <div class="home-col">
       <section class="card"><div class="card-head"><div style="display:flex;align-items:center;gap:8px"><h2>Skupiny</h2><div class="group-tools"><button type="button" class="btn btn-ghost btn-sm" data-act="gall">Všetky</button><button type="button" class="btn btn-ghost btn-sm" data-act="gnone">Žiadne</button></div></div></div>
-        <div class="gcards">${GROUPS.map(g => `<label class="gcard"><input type="checkbox" name="g" value="${g}"${S.groups.includes(g) ? ' checked' : ''}><span class="gcard-body"><span class="gcard-letter">${g}</span><span class="gcard-text"><b>Skupina ${g}</b><small>${Q.filter(q => q.skupina === g).length} otázok</small></span><span class="gcard-check">${ico('check')}</span></span></label>`).join('')}</div></section>
+        <div class="gcards">${GROUPS.map(g => `<label class="gcard"><input type="checkbox" name="g" value="${g}"${S.groups.includes(g) ? ' checked' : ''}><span class="gcard-body"><span class="gcard-letter">${g}</span><span class="gcard-text"><b>${esc(GROUP_NAMES[g] || `Skupina ${g}`)}</b><small>${Q.filter(q => q.skupina === g).length} otázok</small></span><span class="gcard-check">${ico('check')}</span></span></label>`).join('')}</div></section>
       <section class="card"><div class="card-head"><h2>Počet otázok</h2></div>
         <div class="count-row"><div class="seg-row" role="radiogroup" aria-label="Počet otázok">${quick.map(v => seg('count', v, v === 'all' ? 'Všetky' : v, S.count === v)).join('')}</div>
           <label class="field">Vlastný počet<input type="number" class="num-input" id="c-custom" min="1" max="999" inputmode="numeric" value="${quick.includes(S.count) ? '' : S.count}"></label></div>
@@ -112,31 +118,37 @@
           ${sw('x-timer', S.timer, 'Časovač', 'test sa po vypršaní času vyhodnotí')}
           <div class="field-inline"><label for="x-min">Čas (minút)</label><input type="number" class="num-input" id="x-min" min="1" max="300" value="${S.minutes}"></div>
           <div class="field-inline"><label for="x-pass">Hranica úspešnosti (%)</label><input type="number" class="num-input" id="x-pass" min="1" max="100" value="${S.pass}"></div></div></section>
-      <section class="display is-dock" aria-live="polite">
-        <div class="display-top"><div class="display-main" id="d-n">0</div><div class="display-unit" id="d-u"></div></div>
-        <div class="display-groups" id="d-g"></div><div class="display-note" id="d-note"></div>
+      <section class="summary is-docked" aria-live="polite">
+        <div class="summary-top"><div class="summary-count" id="summary-count">0</div><div class="summary-unit" id="summary-unit"></div></div>
+        <div class="summary-groups" id="summary-groups"></div><div class="summary-note" id="summary-note"></div>
         <button type="button" class="btn btn-primary btn-lg btn-block" id="d-start" data-act="start">${ico('play')}Spustiť test</button></section>
     </div>
   </div></section>`;
     }
 
-    // Prepočíta „displej“ s počtom otázok podľa aktuálneho nastavenia
+    // Prepočíta náhľad počtu otázok podľa aktuálneho nastavenia
     function updateDisplay() {
-        const picks = pick(false), n = picks.length, cnt = {};
-        picks.forEach(q => { cnt[q.skupina] = (cnt[q.skupina] || 0) + 1; });
-        $('#d-n').textContent = n;
-        $('#d-u').innerHTML = plural(n, 'otázka', 'otázky', 'otázok') + '<br>v teste';
-        $('#d-g').innerHTML = S.groups.map(g => `<span class="led-chip">${g}<small>${cnt[g] || 0}</small></span>`).join('');
-        const note = $('#d-note');
-        note.className = 'display-note' + (n ? '' : ' warn');
-        note.textContent = !S.groups.length ? 'Vyber aspoň jednu skupinu.' : !n ? 'Pre tento výber nie sú žiadne otázky.'
-            : (S.count !== 'all' && !S.each && n < S.count) ? `K dispozícii je len ${n} otázok.`
-                : (S.mode === 'exam' && S.timer ? `Čas na test: ${S.minutes} min` : '');
+        const available = pool(), picks = pick(false), n = picks.length, cnt = {};
+        (S.order === 'random' && !S.each ? available : picks).forEach(q => { cnt[q.skupina] = (cnt[q.skupina] || 0) + 1; });
+        $('#summary-count').textContent = n;
+        $('#summary-unit').innerHTML = plural(n, 'otázka', 'otázky', 'otázok') + '<br>v teste';
+        $('#summary-groups').innerHTML = S.groups.map(g => `<span class="group-chip" title="${esc(GROUP_NAMES[g] || `Skupina ${g}`)}">${g}<small>${cnt[g] || 0}</small></span>`).join('');
+        const note = $('#summary-note');
+        note.className = 'summary-note' + (n ? '' : ' warn');
+        const notes = [];
+        if (!S.groups.length) notes.push('Vyber aspoň jednu skupinu.');
+        else if (!n) notes.push('Pre tento výber nie sú žiadne otázky.');
+        else {
+            if (S.order === 'random' && !S.each) notes.push('Počty skupín označujú dostupné otázky, nie rozdelenie testu.');
+            if (S.count !== 'all' && !S.each && n < S.count) notes.push(`K dispozícii je len ${n} otázok.`);
+            if (S.mode === 'exam' && S.timer) notes.push(`Čas na test: ${S.minutes} min`);
+        }
+        note.textContent = notes.join(' ');
         $('#d-start').disabled = !n;
     }
 
     function viewNoData() {
-        return `<section class="view view-enter"><div class="card empty"><h2>Chýbajú otázky</h2><p>Súbor <code>data.js</code> sa nenačítal alebo je prázdny (pozri README, krok „Vytvorenie data.js“). Môžeš si tu aj rovno nahrať <code>otazky.json</code>, uloží sa len v tomto prehliadači.</p><label class="btn btn-primary">${ico('upload')}Nahrať otazky.json<input type="file" id="nd-imp" accept=".json,application/json" hidden></label></div></section>`;
+        return `<section class="view view-enter"><div class="card empty"><h2>Chýbajú otázky</h2><p>Súbor <code>data.js</code> sa nenačítal alebo neobsahuje otázky. Môžeš nahrať súbor <code>otazky.json</code>; uloží sa len v tomto prehliadači.</p><label class="btn btn-primary">${ico('upload')}Nahrať otazky.json<input type="file" id="nd-imp" accept=".json,application/json" hidden></label></div></section>`;
     }
 
     /* ---------- 5. TEST ---------- */
@@ -156,24 +168,28 @@
         const p = prog[q.id] || (prog[q.id] = { ok: 0, bad: 0, last: 1 });
         ok ? p.ok++ : p.bad++; p.last = ok ? 1 : 0; save('progress', prog);
     }
-    const imgSrc = q => q.obrazok || (MISSING.has(q.id) ? 'images/' + q.id + '.png' : null);
-    const NOIMG = `<div class="img-missing">${ico('image')}<span>K tejto otázke zatiaľ chýba obrázok.</span></div>`;
-    const figure = q => { const s = imgSrc(q); return s ? `<figure class="qfigure"><button type="button" data-act="zoom" data-src="${esc(s)}" aria-label="Zväčšiť obrázok"><img src="${esc(s)}" alt="Obrázok k otázke" data-fb="1"><span class="zoom-tag">${ico('zoom')}Zväčšiť</span></button></figure>` : ''; };
+    const imgSrc = q => q.obrazok || MISSING.get(q.id) || null;
+    const NOIMG = `<div class="img-missing">${ico('image')}<span>Obrázok chýba</span></div>`;
+    const figure = q => {
+        const s = imgSrc(q);
+        if (!s) return MISSING.has(q.id) ? NOIMG : '';
+        return `<figure class="qfigure"><button type="button" data-act="zoom" data-src="${esc(s)}" aria-label="Zväčšiť obrázok"><img src="${esc(s)}" alt="Obrázok k otázke" data-fb="1"><span class="zoom-tag">${ico('zoom')}Zväčšiť</span></button></figure>`;
+    };
 
     function viewTest() {
         const q = cur(), n = T.ids.length, multi = q.spravne.length > 1;
         return `<section class="view test">
-  <div class="test-display">
+  <div class="test-header">
     <div class="td-row">
       <button type="button" class="btn btn-ghost" data-act="quit">${ico('stop')}Ukončiť</button>
       <div class="td-count" aria-label="Otázka ${T.i + 1} z ${n}"><b>${T.i + 1}</b><span>/ ${n}</span></div>
       <button type="button" class="btn-icon star" data-act="star" data-id="${q.id}" aria-pressed="${stars.has(q.id)}" aria-label="Označiť hviezdičkou">${ico('star')}</button>
     </div>
-    <div class="td-stats"><div id="t-stats"></div><span class="timer" id="t-timer">${ico('clock')}<span class="led"></span></span></div>
-    <div class="roadbar" id="t-bar" role="progressbar" aria-label="Postup testu" aria-valuemin="0" aria-valuemax="${n}"><div class="roadbar-fill"></div></div>
+    <div class="td-stats"><div id="t-stats"></div><span class="timer" id="t-timer">${ico('clock')}<span class="stat-num"></span></span></div>
+    <div class="progress" id="t-progress" role="progressbar" aria-label="Postup testu" aria-valuemin="0" aria-valuemax="${n}"><div class="progress-fill"></div></div>
   </div>
   <article class="qcard enter-${dir}">
-    <div class="qmeta"><span class="pill pill-accent">Skupina ${q.skupina}</span><span class="pill">${q.id}</span>${multi ? '<span class="pill">Viac správnych</span>' : ''}</div>
+    <div class="qmeta"><span class="pill pill-accent">${esc(GROUP_NAMES[q.skupina] || `Skupina ${q.skupina}`)}</span><span class="pill">${q.id}</span>${multi ? '<span class="pill">Viac správnych</span>' : ''}</div>
     <h2 class="qtext" tabindex="-1">${esc(q.otazka)}</h2>
     <p class="qhint">${multi ? 'Označ všetky správne odpovede.' : 'Vyber jednu odpoveď.'}</p>
     ${figure(q)}
@@ -201,7 +217,7 @@
             $('.opt-mark use', b).setAttribute('href', rev && s && !c ? '#i-x' : '#i-check');
         });
         const fb = $('#fb');
-        if (rev) { const ok = !!a.ok; fb.className = 'feedback ' + (ok ? 'ok' : 'bad'); fb.innerHTML = ok ? ico('check') + 'Správne!' : ico('x') + 'Nesprávne. Správna odpoveď je zvýraznená.'; }
+        if (rev) { const ok = !!a.ok; fb.className = 'feedback ' + (ok ? 'ok' : 'bad'); fb.innerHTML = ok ? ico('check') + 'Správne' : ico('x') + 'Nesprávne. Správna odpoveď je zvýraznená.'; }
         else { fb.className = 'feedback'; fb.innerHTML = ''; }
         const main = $('#t-main');
         main.disabled = T.mode === 'practice' ? (!a.done && !a.sel.length) : !a.sel.length;
@@ -209,10 +225,10 @@
         $('#t-back').disabled = T.i === 0;
         let g = 0, bd = 0; T.ids.forEach(id => { const x = T.ans[id]; if (x && x.done && T.mode === 'practice') (x.ok ? g++ : bd++); });
         $('#t-stats').innerHTML = T.mode === 'practice'
-            ? `<div class="td-score"><span class="good"><span class="led">${g}</span> správne</span><span class="bad"><span class="led">${bd}</span> zle</span></div>`
-            : `<div class="td-score"><span>Zodpovedané <span class="led">${answered()}</span></span></div>`;
+            ? `<div class="td-score"><span class="good"><span class="stat-num">${g}</span> správne</span><span class="bad"><span class="stat-num">${bd}</span> zle</span></div>`
+            : `<div class="td-score"><span>Zodpovedané <span class="stat-num">${answered()}</span></span></div>`;
         const done = answered();
-        $('#t-bar').setAttribute('aria-valuenow', done); $('#t-bar .roadbar-fill').style.width = (done / T.ids.length * 100) + '%';
+        $('#t-progress').setAttribute('aria-valuenow', done); $('#t-progress .progress-fill').style.width = (done / T.ids.length * 100) + '%';
     }
 
     function next() {
@@ -240,7 +256,6 @@
         hist.unshift(R); hist = hist.slice(0, 100);
         T = null; del('session'); save('last', R); save('history', hist);
         go('#/results');
-        if (R.ok) confetti();
     }
 
     function startTimer() {
@@ -269,7 +284,7 @@
     function tickUI() {
         const t = $('#t-timer'); if (!t || !T) return;
         const left = T.timer ? T.limit - T.el : null;
-        $('.led', t).textContent = fmtTime(left === null ? T.el : left);
+        $('.stat-num', t).textContent = fmtTime(left === null ? T.el : left);
         t.classList.toggle('low', left !== null && left <= 60);
     }
 
@@ -303,8 +318,7 @@
         async start() {
             const picks = pick(S.order === 'random'); if (!picks.length) return;
             if (T && await ask('Prepísať rozpracovaný test?', 'Máš rozpracovaný test. Nový test ho nahradí.', [{ l: 'Spustiť nový', v: 'y', c: 'btn-primary' }, { l: 'Zrušiť', v: 'n', c: 'btn-secondary' }]) !== 'y') return;
-            const set = new Set(picks.map(q => q.id));
-            start(S.order === 'random' ? shuffle([...set]) : Q.filter(q => set.has(q.id)).map(q => q.id), S);
+            start(picks.map(q => q.id), S);
         },
         resume() { dir = 'next'; go('#/test'); },
         discard() { T = null; del('session'); draw(); },
@@ -315,7 +329,7 @@
         exp() {
             const a = document.createElement('a');
             a.href = URL.createObjectURL(new Blob([JSON.stringify({ v: 1, progress: prog, stars: [...stars], history: hist, settings: S }, null, 1)], { type: 'application/json' }));
-            a.download = 'autoskola-progres-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+            a.download = 'kkv-progres-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
         },
         imp() { $('#s-imp').click(); },
         async reset() {
@@ -340,24 +354,24 @@
   <div class="card res-hero">
     <div class="ring${r.ok ? '' : ' fail'}" role="img" aria-label="Úspešnosť ${r.pct} %"><svg viewBox="0 0 120 120"><circle class="ring-track" cx="60" cy="60" r="54"/><circle class="ring-fill" cx="60" cy="60" r="54" data-pct="${r.pct}"/></svg><div class="ring-val"><b>${r.pct} %</b><span>${r.c} / ${r.n}</span></div></div>
     <div style="display:grid;gap:14px">
-      <div class="res-verdict ${r.ok ? 'ok' : 'bad'}">${r.ok ? 'Prešiel si!' : 'Neprešiel si'}</div>
+      <div class="res-verdict ${r.ok ? 'ok' : 'bad'}">${r.ok ? 'Úspešný výsledok' : 'Neúspešný výsledok'}</div>
       <div class="res-meta"><span class="pill">${modeName(r.mode)}</span><span class="pill">${ico('clock')}${fmtTime(r.time)}</span><span class="pill">Hranica ${r.pass} %</span></div>
       <div class="res-actions"><button type="button" class="btn btn-primary" data-act="retry"${r.w.length ? '' : ' disabled'}>${ico('repeat')}Opakovať chybné (${r.w.length})</button><button type="button" class="btn btn-secondary" data-act="new">Nový test</button></div>
     </div>
   </div>
-  <section class="card"><div class="card-head"><h2>Úspešnosť podľa skupín</h2></div><div class="bars">${Object.keys(r.g).sort().map(k => barRow(k, r.g[k].t, r.g[k].c, r.pass)).join('')}</div></section>
+  <section class="card"><div class="card-head"><h2>Úspešnosť podľa skupín</h2></div><div class="bars">${Object.keys(r.g).sort().map(k => barRow(esc(GROUP_NAMES[k] || `Skupina ${k}`), r.g[k].t, r.g[k].c, r.pass)).join('')}</div></section>
   <section><h2 style="margin-bottom:12px">Chyby (${r.w.length})</h2>
   ${r.w.length ? `<ul class="mistakes">${r.w.map(x => {
             const q = byId[x.id]; return `<li class="mistake"><div class="mistake-head"><h3>${esc(q.otazka)}</h3><span class="pill">${q.id}</span></div>
     <div class="answer-line mine">${ico('x')}<div><b>Tvoja odpoveď</b>${x.sel.length ? x.sel.map(k => optText(q, k)).join('<br>') : 'Bez odpovede'}</div></div>
     <div class="answer-line right">${ico('check')}<div><b>Správna odpoveď</b>${q.spravne.map(k => optText(q, k)).join('<br>')}</div></div></li>`;
-        }).join('')}</ul>` : '<div class="card empty">Žiadne chyby, super!</div>'}</section></section>`;
+        }).join('')}</ul>` : '<div class="card empty">Zatiaľ bez chýb.</div>'}</section></section>`;
     }
 
     /* ---------- 7. ŠTATISTIKY ---------- */
     function viewStats() {
         const ids = Object.keys(prog).filter(id => byId[id]), avg = hist.length ? Math.round(hist.reduce((s, h) => s + h.pct, 0) / hist.length) : 0;
-        const rows = GROUPS.map(g => { let ok = 0, bad = 0; Q.forEach(q => { if (q.skupina === g && prog[q.id]) { ok += prog[q.id].ok; bad += prog[q.id].bad; } }); return barRow(g, ok + bad, ok, S.pass); }).join('');
+        const rows = GROUPS.map(g => { let ok = 0, bad = 0; Q.forEach(q => { if (q.skupina === g && prog[q.id]) { ok += prog[q.id].ok; bad += prog[q.id].bad; } }); return barRow(esc(GROUP_NAMES[g] || `Skupina ${g}`), ok + bad, ok, S.pass); }).join('');
         const missed = ids.filter(id => prog[id].bad > 0).sort((a, b) => prog[b].bad - prog[a].bad).slice(0, 8);
         const tile = (n, t) => `<div class="tile"><b>${n}</b><span>${t}</span></div>`;
         return `<section class="view view-enter">
@@ -365,7 +379,7 @@
   <div class="tiles">${tile(hist.length, 'testov')}${tile(hist.length ? avg + ' %' : '–', 'priemerná úspešnosť')}${tile(ids.length, 'otázok vyskúšaných')}${tile(stars.size, 's hviezdičkou')}</div>
   <section class="card"><div class="card-head"><h2>Úspešnosť podľa skupín</h2><p>Zo všetkých tvojich odpovedí.</p></div><div class="bars">${rows}</div></section>
   <section class="card"><div class="card-head"><h2>Najčastejšie chyby</h2></div>${missed.length ? `<ul class="most-missed">${missed.map(id => `<li><span class="id">${id}</span><span>${esc(byId[id].otazka)}</span><span class="pill pill-bad">${prog[id].bad}× zle</span></li>`).join('')}</ul>` : '<p class="muted">Zatiaľ žiadne chyby.</p>'}</section>
-  <section class="card"><div class="card-head"><h2>História testov</h2></div>${hist.length ? `<ul class="hist">${hist.slice(0, 15).map(h => `<li><span class="when">${fmtDate(h.id)}</span><span class="score">${h.pct} %<small>${h.c} / ${h.n}</small></span><span class="sub">${modeName(h.mode)} · ${fmtTime(h.time)} · ${h.ok ? 'prešiel' : 'neprešiel'}</span></li>`).join('')}</ul>` : '<p class="muted">Zatiaľ si neurobil žiadny test.</p>'}</section>
+  <section class="card"><div class="card-head"><h2>História testov</h2></div>${hist.length ? `<ul class="hist">${hist.slice(0, 15).map(h => `<li><span class="when">${fmtDate(h.id)}</span><span class="score">${h.pct} %<small>${h.c} / ${h.n}</small></span><span class="sub">${modeName(h.mode)} · ${fmtTime(h.time)} · ${h.ok ? 'úspešný' : 'neúspešný'}</span></li>`).join('')}</ul>` : '<p class="muted">Zatiaľ bez dokončeného testu.</p>'}</section>
   <section class="card"><div class="card-head"><h2>Záloha progresu</h2><p>Export a import progresu do súboru JSON.</p></div>
     <div class="tools"><button type="button" class="btn btn-secondary" data-act="exp">${ico('download')}Exportovať</button><button type="button" class="btn btn-secondary" data-act="imp">${ico('upload')}Importovať</button><button type="button" class="btn btn-danger" data-act="reset">${ico('trash')}Zmazať progres</button></div>
     <input type="file" id="s-imp" accept=".json,application/json" hidden></section></section>`;
@@ -376,13 +390,13 @@
         return `<section class="view view-enter">
   <header class="page-head"><h1>Otázky</h1><p class="lead">Všetky otázky so správnymi odpoveďami.</p></header>
   <div class="filters"><label class="search">${ico('search')}<input type="search" class="text-input" id="b-q" placeholder="Hľadať v otázkach a odpovediach…" aria-label="Hľadať" value="${esc(B.q)}"></label>
-    <div class="chips" role="radiogroup" aria-label="Filter skupiny">${[['all', 'Všetky'], ...GROUPS.map(g => [g, g]), ['star', 'Hviezdičky']].map(x => seg('bg', x[0], x[1], B.g === x[0])).join('')}</div></div>
+    <div class="chips" role="radiogroup" aria-label="Filter skupiny">${[['all', 'Všetky'], ...GROUPS.map(g => [g, `${g} – ${GROUP_NAMES[g] || `Skupina ${g}`}`]), ['star', 'Hviezdičky']].map(x => seg('bg', x[0], x[1], B.g === x[0])).join('')}</div></div>
   <p class="muted" id="b-n"></p><ol class="qlist" id="b-list"></ol></section>`;
     }
     const itemHtml = x => {
         const p = prog[x.id];
         return `<li class="qitem"><div class="qitem-head"><span class="pill pill-accent">${x.id}</span>${x.spravne.length > 1 ? '<span class="pill">Viac správnych</span>' : ''}<span class="grow"></span>${p ? `<span class="qitem-stats"><span class="pill pill-ok">${p.ok}×</span><span class="pill pill-bad">${p.bad}×</span></span>` : ''}<button type="button" class="btn-icon star" data-act="star" data-id="${x.id}" aria-pressed="${stars.has(x.id)}" aria-label="Označiť hviezdičkou">${ico('star')}</button></div>
-  <h3>${esc(x.otazka)}</h3>${x.obrazok ? figure(x) : ''}<ol>${x.moznosti.map(o => `<li${x.spravne.includes(o.id) ? ' class="is-correct"' : ''}><span class="k">${o.id.toUpperCase()}</span><span>${esc(o.text)}</span></li>`).join('')}</ol></li>`;
+  <h3>${esc(x.otazka)}</h3>${x.obrazok || MISSING.has(x.id) ? figure(x) : ''}<ol>${x.moznosti.map(o => `<li${x.spravne.includes(o.id) ? ' class="is-correct"' : ''}><span class="k">${o.id.toUpperCase()}</span><span>${esc(o.text)}</span></li>`).join('')}</ol></li>`;
     };
     function fillBrowse() {
         const q = norm(B.q.trim());

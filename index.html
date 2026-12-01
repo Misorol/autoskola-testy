@@ -5,21 +5,16 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="light dark">
-    <meta name="theme-color" content="#F1F3F6" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#0B0F17" media="(prefers-color-scheme: dark)">
-    <meta name="description" content="Osobná stránka na precvičovanie testov z autoškoly.">
-    <title>Autoškola – testy</title>
-
-    <!-- Ikonka stránky (jantárový štvorec s deliacou čiarou cesty) -->
-    <link rel="icon"
-        href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23FFB400'/%3E%3Cpath d='M16 5v5M16 13.5v5M16 22v5' stroke='%230F1623' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
-
-    <!-- Písma z Google Fonts sú len BONUS. Keď nie si online, stránka použije systémové písma
-       a funguje úplne rovnako. Načítavajú sa neblokujúco (media="print" -> "all"). -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" media="print" onload="this.media='all'"
-        href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Doto:wght@600..900&family=Figtree:wght@400..700&display=swap">
+    <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+    <meta name="description" content="Precvičovanie testových otázok KKV pre vodičov autobusov.">
+    <meta property="og:title" content="KKV testy – autobus">
+    <meta property="og:description" content="Precvičovanie testových otázok KKV pre vodičov autobusov.">
+    <title>KKV testy – autobus</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <link rel="manifest" href="site.webmanifest">
+    <meta name="apple-mobile-web-app-title" content="KKV testy">
 
     <link rel="stylesheet" href="style.css">
 
@@ -71,6 +66,9 @@
             <symbol id="i-list" viewBox="0 0 24 24">
                 <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
             </symbol>
+            <symbol id="i-checklist" viewBox="0 0 24 24">
+                <path d="M9 6h11M9 12h11M9 18h11M4 6l1.5 1.5L7.5 5M4 12l1.5 1.5L7.5 11M4 18l1.5 1.5L7.5 17" />
+            </symbol>
             <symbol id="i-chart" viewBox="0 0 24 24">
                 <path d="M5 20V11M12 20V4M19 20v-6" />
             </symbol>
@@ -117,17 +115,25 @@
 
     <header class="topbar">
         <div class="topbar-in">
-            <a class="brand" href="#/" aria-label="Autoškola, úvodná obrazovka">
-                <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
-                    <rect width="32" height="32" rx="9" />
-                    <path d="M16 5v5M16 13.5v5M16 22v5" />
+            <a class="brand" href="#/" aria-label="KKV testy, úvodná obrazovka">
+                <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+                    <rect width="40" height="40" rx="10" fill="#0071e3" />
+                    <rect x="9" y="7" width="22" height="23" rx="4.5" fill="#fff" />
+                    <rect x="6.6" y="12" width="2.4" height="5" rx="1.2" fill="#fff" />
+                    <rect x="31" y="12" width="2.4" height="5" rx="1.2" fill="#fff" />
+                    <rect x="12" y="11" width="16" height="9" rx="2" fill="#0071e3" />
+                    <circle cx="14.6" cy="25" r="1.9" fill="#0071e3" />
+                    <circle cx="25.4" cy="25" r="1.9" fill="#0071e3" />
+                    <rect x="17.5" y="24.1" width="5" height="1.8" rx=".9" fill="#0071e3" />
+                    <rect x="12" y="29.5" width="4.5" height="4" rx="1.3" fill="#fff" />
+                    <rect x="23.5" y="29.5" width="4.5" height="4" rx="1.3" fill="#fff" />
                 </svg>
-                <span class="brand-name">Autoškola</span>
+                <span class="brand-name">KKV testy</span>
             </a>
 
             <nav class="topnav" aria-label="Hlavná navigácia">
                 <a href="#/" data-nav="home"><svg class="icon" aria-hidden="true">
-                        <use href="#i-road" />
+                        <use href="#i-checklist" />
                     </svg><span>Test</span></a>
                 <a href="#/browse" data-nav="browse"><svg class="icon" aria-hidden="true">
                         <use href="#i-list" />
@@ -157,7 +163,7 @@
     <!-- Spodná navigácia na mobile (na počítači sa skryje) -->
     <nav class="tabbar" aria-label="Hlavná navigácia (mobil)">
         <a href="#/" data-nav="home"><svg class="icon" aria-hidden="true">
-                <use href="#i-road" />
+                <use href="#i-checklist" />
             </svg><span>Test</span></a>
         <a href="#/browse" data-nav="browse"><svg class="icon" aria-hidden="true">
                 <use href="#i-list" />
