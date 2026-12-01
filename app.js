@@ -81,7 +81,14 @@
     function pick(rnd) {
         const p = pool(), n = S.count === 'all' ? Infinity : S.count;
         const byG = S.groups.map(g => p.filter(q => q.skupina === g).sort((a, b) => a.cislo - b.cislo));
-        if (S.each) return rnd ? shuffle(byG.flatMap(l => take(l, n, true))) : interleave(byG.map(l => l.slice(0, n)));
+        if (S.each) {
+            if (S.mode === 'exam') {
+                return GROUPS
+                    .filter(g => S.groups.includes(g))
+                    .flatMap(g => take(byG[S.groups.indexOf(g)], n, rnd));
+            }
+            return rnd ? shuffle(byG.flatMap(l => take(l, n, true))) : interleave(byG.map(l => l.slice(0, n)));
+        }
         return rnd ? take(p, n, true) : interleave(byG).slice(0, n);
     }
 
