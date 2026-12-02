@@ -1,5 +1,5 @@
 ﻿name: Deploy to Firebase Hosting on merge
-'on':
+"on":
   push:
     branches:
       - main
@@ -13,3 +13,5 @@ jobs:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KKV_AUTOBUS_TESTY }}
           projectId: kkv-autobus-testy
+          entryPoint: "./"
+          channelId: live

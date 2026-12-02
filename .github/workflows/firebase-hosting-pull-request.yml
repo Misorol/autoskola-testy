@@ -1,5 +1,5 @@
 ﻿name: Deploy to Firebase Hosting on PR
-'on': pull_request
+"on": pull_request
 jobs:
   build_and_preview:
     runs-on: ubuntu-latest
@@ -10,4 +10,5 @@ jobs:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KKV_AUTOBUS_TESTY }}
           projectId: kkv-autobus-testy
+          entryPoint: "./"
           expires: 30d
