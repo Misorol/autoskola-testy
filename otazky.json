@@ -51,7 +51,7 @@
             }
         ],
         "spravne": [
-            "d"
+            "b"
         ],
         "obrazok": null
     },
