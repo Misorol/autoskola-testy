@@ -21,6 +21,21 @@
     const fmtTime = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
     const fmtDate = t => { const d = new Date(t); return d.toLocaleDateString('sk-SK') + ' ' + d.toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit' }); };
     const modeName = m => m === 'exam' ? 'Skúška' : 'Precvičovanie';
+    const isRecord = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+    const validId = id => typeof id === 'string' && /^[A-D]-\d{3}$/.test(id);
+    const validQuestionSet = data => Array.isArray(data) && data.length > 0 && data.every(q =>
+        isRecord(q) && validId(q.id) && q.skupina === q.id[0] &&
+        Number.isSafeInteger(q.cislo) && q.cislo > 0 &&
+        typeof q.otazka === 'string' && q.otazka.length > 0 && q.otazka.length <= 20000 &&
+        Array.isArray(q.moznosti) && q.moznosti.length >= 2 && q.moznosti.length <= 8 &&
+        q.moznosti.every(o => isRecord(o) && typeof o.id === 'string' && /^[a-h]$/.test(o.id) &&
+            typeof o.text === 'string' && o.text.length > 0 && o.text.length <= 20000) &&
+        new Set(q.moznosti.map(o => o.id)).size === q.moznosti.length &&
+        Array.isArray(q.spravne) && q.spravne.length > 0 &&
+        q.spravne.every(id => q.moznosti.some(o => o.id === id)) &&
+        new Set(q.spravne).size === q.spravne.length &&
+        (q.obrazok == null || (typeof q.obrazok === 'string' && /^images\/[A-Za-z0-9._-]+$/.test(q.obrazok)))
+    ) && new Set(data.map(q => q.id)).size === data.length;
 
     function toast(m) {
         const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; $('#toasts').append(t);
@@ -38,10 +53,11 @@
     const ask = (title, body, acts) => modal('', `<h2>${esc(title)}</h2><p class="dlg-body">${esc(body)}</p><div class="dlg-actions">${acts.map(a => `<button type="button" class="btn ${a.c}" data-v="${a.v}">${esc(a.l)}</button>`).join('')}</div>`);
     /* ---------- 2. DÁTA A STAV ---------- */
     // Otázky: premenná OTAZKY z data.js (alebo súbor nahraný priamo v stránke)
-    const Q = Array.isArray(window.OTAZKY) ? window.OTAZKY : load('data', []);
+    const storedQuestions = load('data', []);
+    const Q = validQuestionSet(window.OTAZKY) ? window.OTAZKY : (validQuestionSet(storedQuestions) ? storedQuestions : []);
     // Po doplnení súboru nastav jeho relatívnu cestu v tejto mape.
     const MISSING = new Map([['B-115', null]]);
-    const byId = {}; Q.forEach(q => { byId[q.id] = q; });
+    const byId = Object.create(null); Q.forEach(q => { byId[q.id] = q; });
     const GROUPS = [...new Set(Q.map(q => q.skupina))].sort();
     const GROUP_NAMES = {
         A: 'Vozidlo a jazda',
@@ -51,11 +67,71 @@
     };
 
     const DEF = { groups: GROUPS.slice(), count: 20, each: false, order: 'random', shuffleOpts: false, source: 'all', mode: 'practice', timer: false, minutes: 30, pass: 90 };
-    let S = Object.assign({}, DEF, load('settings', {}));          // posledné nastavenia testu
-    S.groups = S.groups.filter(g => GROUPS.includes(g));
-    let prog = load('progress', {});                               // { id: { ok, bad, last } }  last: 1 správne / 0 zle
-    let stars = new Set(load('stars', []));
-    let hist = load('history', []);
+    function cleanSettings(input) {
+        if (!isRecord(input)) return null;
+        const out = Object.assign({}, DEF);
+        if ('groups' in input) {
+            if (!Array.isArray(input.groups) || input.groups.some(g => !GROUPS.includes(g))) return null;
+            out.groups = [...new Set(input.groups)];
+        }
+        if ('count' in input) {
+            if (!(input.count === 'all' || (Number.isSafeInteger(input.count) && input.count >= 1 && input.count <= 999))) return null;
+            out.count = input.count;
+        }
+        for (const key of ['each', 'shuffleOpts', 'timer']) {
+            if (key in input) {
+                if (typeof input[key] !== 'boolean') return null;
+                out[key] = input[key];
+            }
+        }
+        if ('order' in input) {
+            if (!['random', 'number'].includes(input.order)) return null;
+            out.order = input.order;
+        }
+        if ('source' in input) {
+            if (!['all', 'new', 'wrong', 'star'].includes(input.source)) return null;
+            out.source = input.source;
+        }
+        if ('mode' in input) {
+            if (!['practice', 'exam'].includes(input.mode)) return null;
+            out.mode = input.mode;
+        }
+        if ('minutes' in input) {
+            if (!Number.isSafeInteger(input.minutes) || input.minutes < 1 || input.minutes > 300) return null;
+            out.minutes = input.minutes;
+        }
+        if ('pass' in input) {
+            if (!Number.isSafeInteger(input.pass) || input.pass < 1 || input.pass > 100) return null;
+            out.pass = input.pass;
+        }
+        return out;
+    }
+    const validProgress = input => isRecord(input) && Object.entries(input).every(([id, p]) =>
+        byId[id] && isRecord(p) && Number.isSafeInteger(p.ok) && p.ok >= 0 &&
+        Number.isSafeInteger(p.bad) && p.bad >= 0 && (p.last === 0 || p.last === 1)
+    );
+    const validHistoryEntry = h => isRecord(h) && Number.isSafeInteger(h.id) &&
+        ['practice', 'exam'].includes(h.mode) && Number.isSafeInteger(h.n) && h.n > 0 &&
+        Number.isSafeInteger(h.c) && h.c >= 0 && h.c <= h.n &&
+        h.pct === Math.round(h.c / h.n * 100) && Number.isSafeInteger(h.pass) && h.pass >= 1 && h.pass <= 100 &&
+        h.ok === (h.pct >= h.pass) && Number.isFinite(h.time) && h.time >= 0 &&
+        isRecord(h.g) && Object.entries(h.g).every(([g, v]) =>
+            GROUPS.includes(g) && isRecord(v) && Number.isSafeInteger(v.t) && v.t > 0 &&
+            Number.isSafeInteger(v.c) && v.c >= 0 && v.c <= v.t
+        ) && Object.values(h.g).reduce((n, v) => n + v.t, 0) === h.n &&
+        Object.values(h.g).reduce((n, v) => n + v.c, 0) === h.c &&
+        Array.isArray(h.w) && h.w.length === h.n - h.c && h.w.every(x =>
+            isRecord(x) && byId[x.id] && Array.isArray(x.sel) &&
+            x.sel.every(id => byId[x.id].moznosti.some(o => o.id === id))
+        );
+    const validHistory = input => Array.isArray(input) && input.length <= 100 && input.every(validHistoryEntry);
+    let S = cleanSettings(load('settings', {})) || Object.assign({}, DEF); // posledné nastavenia testu
+    const savedProgress = load('progress', {});
+    let prog = validProgress(savedProgress) ? savedProgress : {}; // { id: { ok, bad, last } }  last: 1 správne / 0 zle
+    const savedStars = load('stars', []);
+    let stars = new Set(Array.isArray(savedStars) ? savedStars.filter(id => byId[id]) : []);
+    const savedHistory = load('history', []);
+    let hist = validHistory(savedHistory) ? savedHistory : [];
     let T = load('session', null);                                 // rozpracovaný test
     let R = load('last', null);                                    // posledné výsledky
     if (T && !T.ids.every(id => byId[id])) T = null;
@@ -190,17 +266,17 @@
     <div class="td-row">
       <button type="button" class="btn btn-ghost" data-act="quit">${ico('stop')}Ukončiť</button>
       <div class="td-count" aria-label="Otázka ${T.i + 1} z ${n}"><b>${T.i + 1}</b><span>/ ${n}</span></div>
-      <button type="button" class="btn-icon star" data-act="star" data-id="${q.id}" aria-pressed="${stars.has(q.id)}" aria-label="Označiť hviezdičkou">${ico('star')}</button>
+      <button type="button" class="btn-icon star" data-act="star" data-id="${esc(q.id)}" aria-pressed="${stars.has(q.id)}" aria-label="Označiť hviezdičkou">${ico('star')}</button>
     </div>
     <div class="td-stats"><div id="t-stats"></div><span class="timer" id="t-timer">${ico('clock')}<span class="stat-num"></span></span></div>
     <div class="progress" id="t-progress" role="progressbar" aria-label="Postup testu" aria-valuemin="0" aria-valuemax="${n}"><div class="progress-fill"></div></div>
   </div>
   <article class="qcard enter-${dir}">
-    <div class="qmeta"><span class="pill pill-accent">${esc(GROUP_NAMES[q.skupina] || `Skupina ${q.skupina}`)}</span><span class="pill">${q.id}</span>${multi ? '<span class="pill">Viac správnych</span>' : ''}</div>
+    <div class="qmeta"><span class="pill pill-accent">${esc(GROUP_NAMES[q.skupina] || `Skupina ${q.skupina}`)}</span><span class="pill">${esc(q.id)}</span>${multi ? '<span class="pill">Viac správnych</span>' : ''}</div>
     <h2 class="qtext" tabindex="-1">${esc(q.otazka)}</h2>
     <p class="qhint">${multi ? 'Označ všetky správne odpovede.' : 'Vyber jednu odpoveď.'}</p>
     ${figure(q)}
-    <div class="options${multi ? ' multi' : ''}" role="group" aria-label="Možnosti odpovede">${opts(q).map((o, k) => `<button type="button" class="opt" data-act="opt" data-k="${o.id}" aria-pressed="false"><span class="opt-key">${'ABCDEFGH'[k]}</span><span class="opt-text">${esc(o.text)}</span><span class="opt-mark">${ico('check')}</span></button>`).join('')}</div>
+    <div class="options${multi ? ' multi' : ''}" role="group" aria-label="Možnosti odpovede">${opts(q).map((o, k) => `<button type="button" class="opt" data-act="opt" data-k="${esc(o.id)}" aria-pressed="false"><span class="opt-key">${'ABCDEFGH'[k]}</span><span class="opt-text">${esc(o.text)}</span><span class="opt-mark">${ico('check')}</span></button>`).join('')}</div>
     <div class="feedback" id="fb" aria-live="polite"></div>
   </article>
   <div class="actionbar">
@@ -319,7 +395,7 @@
         },
         star(b) {
             const id = b.dataset.id; stars.has(id) ? stars.delete(id) : stars.add(id); save('stars', [...stars]);
-            $$(`[data-act=star][data-id="${id}"]`).forEach(x => x.setAttribute('aria-pressed', stars.has(id)));
+            $$('[data-act=star][data-id]').filter(x => x.dataset.id === id).forEach(x => x.setAttribute('aria-pressed', stars.has(id)));
         },
         zoom(b) { modal('dlg-img', `<img src="${esc(b.dataset.src)}" alt="Obrázok k otázke"><div class="dlg-actions"><button type="button" class="btn btn-secondary" data-v="x">Zavrieť</button></div>`); },
         async start() {
@@ -402,8 +478,8 @@
     }
     const itemHtml = x => {
         const p = prog[x.id];
-        return `<li class="qitem"><div class="qitem-head"><span class="pill pill-accent">${x.id}</span>${x.spravne.length > 1 ? '<span class="pill">Viac správnych</span>' : ''}<span class="grow"></span>${p ? `<span class="qitem-stats"><span class="pill pill-ok">${p.ok}×</span><span class="pill pill-bad">${p.bad}×</span></span>` : ''}<button type="button" class="btn-icon star" data-act="star" data-id="${x.id}" aria-pressed="${stars.has(x.id)}" aria-label="Označiť hviezdičkou">${ico('star')}</button></div>
-  <h3>${esc(x.otazka)}</h3>${x.obrazok || MISSING.has(x.id) ? figure(x) : ''}<ol>${x.moznosti.map(o => `<li${x.spravne.includes(o.id) ? ' class="is-correct"' : ''}><span class="k">${o.id.toUpperCase()}</span><span>${esc(o.text)}</span></li>`).join('')}</ol></li>`;
+        return `<li class="qitem"><div class="qitem-head"><span class="pill pill-accent">${esc(x.id)}</span>${x.spravne.length > 1 ? '<span class="pill">Viac správnych</span>' : ''}<span class="grow"></span>${p ? `<span class="qitem-stats"><span class="pill pill-ok">${p.ok}×</span><span class="pill pill-bad">${p.bad}×</span></span>` : ''}<button type="button" class="btn-icon star" data-act="star" data-id="${esc(x.id)}" aria-pressed="${stars.has(x.id)}" aria-label="Označiť hviezdičkou">${ico('star')}</button></div>
+  <h3>${esc(x.otazka)}</h3>${x.obrazok || MISSING.has(x.id) ? figure(x) : ''}<ol>${x.moznosti.map(o => `<li${x.spravne.includes(o.id) ? ' class="is-correct"' : ''}><span class="k">${esc(o.id.toUpperCase())}</span><span>${esc(o.text)}</span></li>`).join('')}</ol></li>`;
     };
     function fillBrowse() {
         const q = norm(B.q.trim());
@@ -466,14 +542,22 @@
     app.addEventListener('change', async e => {
         const f = e.target.files && e.target.files[0]; if (!f) return;
         try {
+            if (f.size > 10 * 1024 * 1024) throw 0;
             const d = JSON.parse(await f.text());
             if (e.target.id === 'nd-imp') {
-                if (!Array.isArray(d) || !d.every(q => q.id && q.skupina && Array.isArray(q.moznosti) && Array.isArray(q.spravne))) throw 0;
+                if (!validQuestionSet(d)) throw 0;
                 save('data', d); location.reload();
             } else if (e.target.id === 's-imp') {
-                if (!d || typeof d.progress !== 'object') throw 0;
-                if (await ask('Importovať progres?', 'Súčasný progres sa nahradí údajmi zo súboru.', [{ l: 'Importovať', v: 'y', c: 'btn-primary' }, { l: 'Zrušiť', v: 'n', c: 'btn-secondary' }]) !== 'y') return;
-                prog = d.progress; stars = new Set(d.stars || []); hist = d.history || []; if (d.settings) S = Object.assign({}, DEF, d.settings);
+                if (!isRecord(d) || d.v !== 1 ||
+                    !validProgress(d.progress) ||
+                    ('stars' in d && (!Array.isArray(d.stars) || d.stars.some(id => !validId(id) || !byId[id]))) ||
+                    ('history' in d && !validHistory(d.history))) throw 0;
+                const settings = cleanSettings('settings' in d ? d.settings : {});
+                if (!settings) throw 0;
+                if (await ask('Importovať progres?', 'Súčasný progres sa nahradí údajmi zo súboru.', [{ l: 'Importovať', v: 'y', c: 'btn-primary' }, { l: 'Zrušiť', v: 'n', c: 'btn-secondary' }]) !== 'y') {
+                    e.target.value = ''; return;
+                }
+                prog = d.progress; stars = new Set(d.stars || []); hist = d.history || []; S = settings;
                 save('progress', prog); save('stars', [...stars]); save('history', hist); save('settings', S);
                 toast('Progres bol importovaný.'); draw();
             }
